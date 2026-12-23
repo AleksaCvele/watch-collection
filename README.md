@@ -11,6 +11,8 @@ npm run dev
 
 Then open http://localhost:5173. `npm run build` makes a static copy in `dist/`.
 
+What's planned next (3D model import, a searchable watch catalog, trackers set up from each watch's functions) is in [ROADMAP.md](ROADMAP.md).
+
 ## On your phone
 
 The app is a Progressive Web App: once it's served over HTTPS you can add it to the home screen, where it opens full screen with its own icon, works offline, and on phones that support it shows a badge with the number of watches needing attention.
