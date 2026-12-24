@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Watch, newId, normalizeWatch } from './types';
+import { StoredWatch, migrateWatch } from './lib/migrate';
+import { SCHEMA_VERSION, Watch, newId } from './types';
 
 // Everything lives in the browser's IndexedDB: watch records and photo blobs.
 
@@ -67,8 +68,8 @@ export function useCollection(): Snapshot {
 }
 
 export async function loadWatches() {
-  const all = await run<Watch[]>('watches', 'readonly', (s) => s.getAll() as IDBRequest<Watch[]>);
-  setWatches(all.map(normalizeWatch).sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
+  const all = await run<StoredWatch[]>('watches', 'readonly', (s) => s.getAll() as IDBRequest<StoredWatch[]>);
+  setWatches(all.map(migrateWatch).sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
 }
 
 let persistAsked = false;
@@ -185,17 +186,18 @@ export async function exportBackup(): Promise<string> {
   const photos = await run<PhotoRecord[]>('photos', 'readonly', (s) => s.getAll() as IDBRequest<PhotoRecord[]>);
   const encoded = [];
   for (const p of photos) encoded.push({ id: p.id, watchId: p.watchId, createdAt: p.createdAt, dataUrl: await blobToDataUrl(p.blob) });
-  return JSON.stringify({ app: 'watch-collection', version: 1, exportedAt: new Date().toISOString(), watches: snapshot.watches, photos: encoded });
+  return JSON.stringify({ app: 'watch-collection', version: SCHEMA_VERSION, exportedAt: new Date().toISOString(), watches: snapshot.watches, photos: encoded });
 }
 
 export async function importBackup(file: File): Promise<number> {
   const data = JSON.parse(await file.text());
   if (!Array.isArray(data?.watches)) throw new Error('This file is not a watch collection backup.');
+  if (data.version > SCHEMA_VERSION) throw new Error('This backup is from a newer version of the app. Reload the app to update it, then try again.');
   for (const p of data.photos ?? []) {
     const blob = await (await fetch(p.dataUrl)).blob();
     await run('photos', 'readwrite', (s) => s.put({ id: p.id, watchId: p.watchId, createdAt: p.createdAt, blob }));
   }
-  for (const raw of data.watches) await run('watches', 'readwrite', (s) => s.put(normalizeWatch(raw)));
+  for (const raw of data.watches) await run('watches', 'readwrite', (s) => s.put(migrateWatch(raw)));
   await loadWatches();
   return data.watches.length;
 }

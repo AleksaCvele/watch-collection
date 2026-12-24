@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckItem, Severity, WatchState, simulate } from '../lib/checks';
+import { WatchState, simulate } from '../lib/simulate';
+import { CheckItem, Severity } from '../lib/trackers';
 import { dismissToast, toast, useInstall, useToasts } from '../lib/hooks';
 import { saveWatch, usePhotoUrl } from '../store';
 import { drawMoon } from '../three/dial';
@@ -28,6 +29,16 @@ const ICONS: Record<string, ReactNode> = {
   cube: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5" />,
   wrist: <path d="M9 3h6l1 4H8zM8 17h8l-1 4H9zM12 16a4 4 0 100-8 4 4 0 000 8z" />,
   bolt: <path d="M13 3L5 14h6l-1 7 8-11h-6z" />,
+  moon: <path d="M20 14.5A8 8 0 119.5 4a6.5 6.5 0 0010.5 10.5z" />,
+  globe: <path d="M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c3.5 3.5 3.5 14.5 0 18M12 3c-3.5 3.5-3.5 14.5 0 18" />,
+  sun: <path d="M12 16a4 4 0 100-8 4 4 0 000 8zM12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />,
+  signal: <path d="M4.5 10.5a11 11 0 0115 0M7.5 14a6.5 6.5 0 019 0M12 18h.01" />,
+  stopwatch: <path d="M12 21a7.5 7.5 0 100-15 7.5 7.5 0 000 15zM12 10v3.5M9.5 2.5h5M12 2.5V6M18 7l1.3-1.3" />,
+  bell: <path d="M6 16v-5a6 6 0 0112 0v5l1.5 2h-15zM10 21h4" />,
+  drop: <path d="M12 3s6.5 7 6.5 11.5a6.5 6.5 0 01-13 0C5.5 10 12 3 12 3z" />,
+  gear: <path d="M12 15a3 3 0 100-6 3 3 0 000 6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" />,
+  battery: <path d="M3 8h15v8H3zM21 11v2M6.5 11v2M10 11v2" />,
+  gauge: <path d="M4.2 17a9 9 0 1115.6 0M12 15l3.5-4.5" />,
   share: <path d="M12 3v12M8 7l4-4 4 4M7 11H5v10h14V11h-2" />,
 };
 
@@ -113,6 +124,16 @@ export function CheckRow({ item, watch, showWatch }: { item: CheckItem; watch: W
         )}
         <div className="check-title">{item.title}</div>
         <div className="check-detail">{item.detail}</div>
+        {item.guide && (
+          <details className="check-guide">
+            <summary>Show the steps</summary>
+            <ol>
+              {item.guide.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </details>
+        )}
       </div>
       {item.apply && item.actionLabel && (
         <button className="btn btn-small" onClick={() => applyCheck(watch, item.actionLabel!, item.apply!)}>
@@ -196,6 +217,18 @@ export function Toasts() {
 }
 
 // --- Form pieces -------------------------------------------------------------------------
+
+export function Toggle({ label, hideLabel, checked, onChange }: { label: string; hideLabel?: boolean; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className={`toggle ${checked ? 'on' : ''}`}>
+      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
+      <span className="toggle-track">
+        <span className="toggle-knob" />
+      </span>
+      {!hideLabel && label}
+    </label>
+  );
+}
 
 export function Segmented<T extends string>({
   value,

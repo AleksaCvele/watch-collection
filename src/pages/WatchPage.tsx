@@ -1,8 +1,12 @@
 import { ReactNode, useMemo, useState } from 'react';
 import { CheckRow, Icon, MoonIcon, PowerBar, applyCheck } from '../components/common';
 import { PhotoGallery } from '../components/PhotoGallery';
-import { WatchState, actions, checksFor, handsInstant, simulate } from '../lib/checks';
+import { TrackerList } from '../components/TrackerList';
+import { actions } from '../lib/actions';
+import { checksFor } from '../lib/checks';
+import { functionDef, functionsOf } from '../lib/functions';
 import { navigate, toast, useNow } from '../lib/hooks';
+import { WatchState, awayMinutes, handsInstant, simulate } from '../lib/simulate';
 import {
   DAY,
   WEEKDAYS_SHORT,
@@ -16,12 +20,13 @@ import {
   relDays,
   relTime,
   startOfDay,
+  zoneCity,
+  zoneOffset,
 } from '../lib/time';
 import { deleteWatch, saveWatch } from '../store';
 import { ViewName, WatchViewer } from '../three/WatchViewer';
 import {
   BEZELS,
-  CALENDARS,
   CASE_MATERIALS,
   CASE_SHAPES,
   MOVEMENTS,
@@ -156,6 +161,13 @@ export function WatchPage({ id, watches, now }: { id: string; watches: Watch[]; 
         </aside>
       </div>
 
+      <section className="tracking">
+        <div className="spec">
+          <h3>Trackers for this watch</h3>
+          <TrackerList watch={w} state={state} now={now} onChange={saveWatch} />
+        </div>
+      </section>
+
       <Specs w={w} now={now} />
     </div>
   );
@@ -168,13 +180,18 @@ function StatusCard({ w, state, now }: { w: Watch; state: WatchState; now: Date 
   const actualMoon = moonAge(live);
 
   const dateText = (date?: number, weekday?: number) => {
-    if (w.calendar === 'none' || date === undefined) return null;
-    return w.calendar === 'day-date' && weekday !== undefined ? `${WEEKDAYS_SHORT[weekday]} ${date}` : `Date ${date}`;
+    if (state.calendar === 'none' || date === undefined) return null;
+    return state.calendar === 'day-date' && weekday !== undefined ? `${WEEKDAYS_SHORT[weekday]} ${date}` : `Date ${date}`;
   };
   const shownDate = dateText(state.displayedDate, state.displayedWeekday);
   const realDate = dateText(live.getDate(), live.getDay());
   const timeOff = Math.abs(shown.getTime() - live.getTime()) >= 30_000;
   const dateOff = shownDate !== realDate;
+  const two = (n: number) => String(Math.floor(n)).padStart(2, '0');
+  const clock = (min: number) => `${two(min / 60)}:${two(min % 60)}`;
+  const shownAway = awayMinutes(state, live.getTime());
+  const realAway = w.awayZone && shownAway !== undefined ? awayMinutes({ ...state, running: true, driftMs: 0, awayOffsetMin: zoneOffset(w.awayZone, live) }, live.getTime()) : undefined;
+  const awayOff = shownAway !== undefined && realAway !== undefined && Math.abs(shownAway - realAway) >= 1;
 
   let headline = 'Running';
   let tone = 'ok';
@@ -206,9 +223,14 @@ function StatusCard({ w, state, now }: { w: Watch; state: WatchState; now: Date 
           <span className={`compare-time ${timeOff ? 'off' : ''}`}>{hms(shown)}</span>
           <span className="compare-date">
             {shownDate && <span className={dateOff ? 'off' : ''}>{shownDate}</span>}
-            {w.moonphase && state.displayedMoonAge !== undefined && (
+            {state.displayedMoonAge !== undefined && (
               <span className="compare-moon">
                 <MoonIcon age={state.displayedMoonAge} size={16} /> {state.displayedMoonAge.toFixed(1)} d
+              </span>
+            )}
+            {shownAway !== undefined && (
+              <span className={awayOff ? 'off' : ''}>
+                {zoneCity(w.awayZone!)} {clock(shownAway)}
               </span>
             )}
           </span>
@@ -218,9 +240,14 @@ function StatusCard({ w, state, now }: { w: Watch; state: WatchState; now: Date 
           <span className="compare-time">{hms(live)}</span>
           <span className="compare-date">
             {realDate && <span>{realDate}</span>}
-            {w.moonphase && (
+            {state.displayedMoonAge !== undefined && (
               <span className="compare-moon">
                 <MoonIcon age={actualMoon} size={16} /> {actualMoon.toFixed(1)} d
+              </span>
+            )}
+            {realAway !== undefined && (
+              <span>
+                {zoneCity(w.awayZone!)} {clock(realAway)}
               </span>
             )}
           </span>
@@ -268,12 +295,7 @@ function Row({ k, v }: { k: string; v: ReactNode }) {
 function Specs({ w, now }: { w: Watch; now: Date }) {
   const a = w.appearance;
   const mech = isMechanical(w.movement);
-  const complications = [
-    w.calendar !== 'none' && labelOf(CALENDARS, w.calendar),
-    w.moonphase && 'Moonphase',
-    w.gmt && 'GMT',
-    w.chronograph && 'Chronograph',
-  ].filter(Boolean);
+  const functions = [...functionsOf(w)].map(functionDef).filter((f) => !f.implied && f.id !== 'seconds' && f.id !== 'radio-controlled');
   const serviceDue = w.servicedAt ? addYears(parseDay(w.servicedAt), w.serviceIntervalYears) : undefined;
   const batteryDue = w.batteryAt ? addYears(parseDay(w.batteryAt), w.batteryLifeYears) : undefined;
   const last = w.wearLog[w.wearLog.length - 1];
@@ -286,13 +308,14 @@ function Specs({ w, now }: { w: Watch; now: Date }) {
         <Row k="Calibre" v={w.caliber} />
         <Row k="Power reserve" v={mech && `${w.powerReserveHours} h`} />
         <Row k="Accuracy" v={w.rateSecPerDay ? `${w.rateSecPerDay > 0 ? '+' : ''}${w.rateSecPerDay} s/day` : 'Not measured'} />
-        <Row k="Time sync" v={w.autoSync || w.movement === 'smart' ? 'Automatic (radio / GPS / phone)' : 'Set by hand'} />
-        <Row k="Complications" v={complications.length ? complications.join(', ') : 'Time only'} />
+        <Row k="Time sync" v={functionsOf(w).has('radio-controlled') || w.movement === 'smart' ? 'Automatic (radio / GPS / phone)' : 'Set by hand'} />
+        <Row k="Functions" v={functions.length ? functions.map((f) => f.label).join(', ') : 'Time only'} />
       </Spec>
       <Spec title="Case & strap">
         <Row k="Size" v={`${a.caseSize} mm, ${labelOf(CASE_SHAPES, a.caseShape).toLowerCase()}`} />
         <Row k="Material" v={labelOf(CASE_MATERIALS, a.caseMaterial)} />
         <Row k="Bezel" v={a.caseShape === 'round' ? labelOf(BEZELS, a.bezel) : 'Fixed'} />
+        <Row k="Water resistance" v={w.waterResistanceM && `${w.waterResistanceM} m`} />
         <Row k="Strap" v={labelOf(STRAPS, a.strap)} />
         <Row k="Bought" v={w.purchaseDate && fmtDate(parseDay(w.purchaseDate))} />
         <Row k="Price" v={w.purchasePrice} />

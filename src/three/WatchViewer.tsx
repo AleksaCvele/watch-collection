@@ -3,7 +3,7 @@ import { ReactNode, Suspense, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Float, Lightformer, OrbitControls } from '@react-three/drei';
 import { Watch } from '../types';
-import { WatchState } from '../lib/checks';
+import { WatchState } from '../lib/simulate';
 import { Dims, WatchModel, computeDims } from './WatchModel';
 
 export type ViewName = 'front' | 'side' | 'back';

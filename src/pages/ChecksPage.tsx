@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { CheckRow, DialThumb, Icon, MoonIcon } from '../components/common';
-import { Severity, allChecks, upcomingEvents } from '../lib/checks';
+import { allChecks, upcomingEvents } from '../lib/checks';
+import { Severity } from '../lib/trackers';
 import { useNow } from '../lib/hooks';
 import { buildIcs, downloadFile } from '../lib/ics';
 import {

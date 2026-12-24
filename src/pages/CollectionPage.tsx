@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Cover, Icon, InstallBanner, PowerBar, StatusPill } from '../components/common';
-import { checksFor, simulate, statusOf } from '../lib/checks';
+import { checksFor, statusOf } from '../lib/checks';
+import { simulate } from '../lib/simulate';
 import { isoDay } from '../lib/time';
 import { saveWatch } from '../store';
 import { sampleWatches } from '../samples';

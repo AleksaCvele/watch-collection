@@ -3,7 +3,8 @@ import { DependencyList, useEffect, useLayoutEffect, useMemo, useRef } from 'rea
 import { useFrame } from '@react-three/fiber';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Appearance, CASE_MATERIALS, CaseShape, Watch, isMechanical } from '../types';
-import { WatchState, handsInstant } from '../lib/checks';
+import { dialFeatures } from '../lib/functions';
+import { WatchState, awayMinutes, handsInstant } from '../lib/simulate';
 import { shade } from '../lib/color';
 import { METALS, MetalSpec, handMetal } from './materials';
 import { DialFrame, HANDS, Poly, SUBDIAL_POS, SUBDIAL_R, dialLayout, drawDial, handShape, trackPoint } from './dial';
@@ -351,6 +352,7 @@ function Crown({ a, d, metal, chrono }: { a: Appearance; d: Dims; metal: MetalSp
 
 function Dial({ watch, state, d }: { watch: Watch; state: WatchState; d: Dims }) {
   const a = watch.appearance;
+  const features = useMemo(() => dialFeatures(watch), [watch.functions]);
   const moonKey = state.displayedMoonAge !== undefined ? Math.round(state.displayedMoonAge * 4) / 4 : 0;
   const tex = useDisposable(() => {
     const H = 1024;
@@ -368,10 +370,7 @@ function Dial({ watch, state, d }: { watch: Watch; state: WatchState; d: Dims })
       brand: watch.brand,
       model: watch.model,
       movement: watch.movement,
-      calendar: watch.calendar,
-      moonphase: watch.moonphase,
-      chronograph: watch.chronograph,
-      gmt: watch.gmt,
+      ...features,
       date: state.displayedDate,
       weekday: state.displayedWeekday,
       moonAge: moonKey,
@@ -389,10 +388,7 @@ function Dial({ watch, state, d }: { watch: Watch; state: WatchState; d: Dims })
     watch.brand,
     watch.model,
     watch.movement,
-    watch.calendar,
-    watch.moonphase,
-    watch.chronograph,
-    watch.gmt,
+    features,
     state.displayedDate,
     state.displayedWeekday,
     moonKey,
@@ -441,7 +437,7 @@ function Indices({ watch, d, hm }: { watch: Watch; d: Dims; hm: MetalSpec }) {
   const a = watch.appearance;
   const R = d.dialRef;
   const applied = a.indexStyle === 'baton' || a.indexStyle === 'dot';
-  const layout = useMemo(() => dialLayout(watch), [watch.calendar, watch.moonphase, watch.chronograph]);
+  const layout = useMemo(() => dialLayout(dialFeatures(watch)), [watch.functions]);
   const H = 0.45;
   const geos = useDisposable(() => {
     const tri = (s: number, depth: number) => {
@@ -556,7 +552,8 @@ function Hands({ watch, state, d, hm }: { watch: Watch; state: WatchState; d: Di
   const gmtRef = useRef<THREE.Group>(null);
   const subSecRef = useRef<THREE.Group>(null);
   const sweep = isMechanical(watch.movement);
-  const layout = useMemo(() => dialLayout(watch), [watch.calendar, watch.moonphase, watch.chronograph]);
+  const features = useMemo(() => dialFeatures(watch), [watch.functions]);
+  const layout = useMemo(() => dialLayout(features), [features]);
 
   const geos = useDisposable(() => {
     const hour = handShape(a.handStyle, HANDS.hour.L, HANDS.hour.w, HANDS.hour.tail);
@@ -587,7 +584,8 @@ function Hands({ watch, state, d, hm }: { watch: Watch; state: WatchState; d: Di
 
   useFrame(() => {
     const s = stateRef.current;
-    const t = handsInstant(s, Date.now());
+    const nowMs = Date.now();
+    const t = handsInstant(s, nowMs);
     let ms = t.getMilliseconds();
     if (s.running) ms = sweep ? Math.floor(ms / 125) * 125 : 0;
     const sec = t.getSeconds() + ms / 1000;
@@ -597,7 +595,8 @@ function Hands({ watch, state, d, hm }: { watch: Watch; state: WatchState; d: Di
     if (minRef.current) minRef.current.rotation.z = -(min / 60) * TAU;
     if (secRef.current) secRef.current.rotation.z = -(sec / 60) * TAU;
     if (subSecRef.current) subSecRef.current.rotation.z = -(sec / 60) * TAU;
-    if (gmtRef.current) gmtRef.current.rotation.z = -((t.getHours() + min / 60) / 24) * TAU;
+    // the GMT hand follows the second zone once one is picked, local time until then
+    if (gmtRef.current) gmtRef.current.rotation.z = -((awayMinutes(s, nowMs) ?? t.getHours() * 60 + min) / 1440) * TAU;
   });
 
   const k = d.shape === 'round' ? 1 : 0.92;
@@ -607,7 +606,7 @@ function Hands({ watch, state, d, hm }: { watch: Watch; state: WatchState; d: Di
 
   return (
     <group>
-      {watch.gmt && (
+      {features.gmt && (
         <group ref={gmtRef} position={[0, 0, z(0.5)]}>
           <mesh geometry={geos.gmt} position={[0, (HANDS.gmt.L * R) / 2, 0]}>
             {accent}
@@ -615,11 +614,11 @@ function Hands({ watch, state, d, hm }: { watch: Watch; state: WatchState; d: Di
           <mesh geometry={geos.gmtTip}>{accent}</mesh>
         </group>
       )}
-      {layout.subdials.map((slot) => {
+      {layout.subdials.map(({ slot, kind }) => {
         const [sx, sy] = SUBDIAL_POS[slot];
         return (
           <group key={slot} position={[sx * R, sy * R, z(0.3)]}>
-            <group ref={slot === '9' ? subSecRef : undefined}>
+            <group ref={kind === 'seconds' ? subSecRef : undefined}>
               <mesh geometry={geos.sub} position={[0, (SUBDIAL_R * R * 0.85) / 2, 0]}>
                 <MetalMat m={hm} />
               </mesh>
@@ -655,18 +654,20 @@ function Hands({ watch, state, d, hm }: { watch: Watch; state: WatchState; d: Di
           </mesh>
         )}
       </group>
-      <group ref={secRef} position={[0, 0, z(1.3)]}>
-        <mesh geometry={geos.second} position={[0, ((HANDS.second.L - HANDS.second.tail) * R) / 2, 0]}>
-          {accent}
-        </mesh>
-        <mesh position={[0, -HANDS.second.tail * R * 0.75, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.04 * R, 0.04 * R, 0.12, 24]} />
-          {accent}
-        </mesh>
-      </group>
-      <mesh position={[0, 0, z(1.42)]} rotation={[Math.PI / 2, 0, 0]}>
+      {features.centralSeconds && (
+        <group ref={secRef} position={[0, 0, z(1.3)]}>
+          <mesh geometry={geos.second} position={[0, ((HANDS.second.L - HANDS.second.tail) * R) / 2, 0]}>
+            {accent}
+          </mesh>
+          <mesh position={[0, -HANDS.second.tail * R * 0.75, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.04 * R, 0.04 * R, 0.12, 24]} />
+            {accent}
+          </mesh>
+        </group>
+      )}
+      <mesh position={[0, 0, z(features.centralSeconds ? 1.42 : 1.28)]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.045 * R, 0.045 * R, 0.22, 24]} />
-        {accent}
+        {features.centralSeconds ? accent : <MetalMat m={hm} />}
       </mesh>
     </group>
   );
@@ -704,11 +705,11 @@ function Crystal({ a, d }: { a: Appearance; d: Dims }) {
 function Caseback({ watch, d, metal }: { watch: Watch; d: Dims; metal: MetalSpec }) {
   const material = CASE_MATERIALS.find((m) => m.value === watch.appearance.caseMaterial)?.label ?? '';
   const tex = useDisposable(() => {
-    const ring = [watch.model, watch.reference && `Ref. ${watch.reference}`, watch.caliber && `Cal. ${watch.caliber}`, material, 'Water resistant']
+    const ring = [watch.model, watch.reference && `Ref. ${watch.reference}`, watch.caliber && `Cal. ${watch.caliber}`, material, watch.waterResistanceM ? `Water resistant ${watch.waterResistanceM} m` : 'Water resistant']
       .filter(Boolean)
       .join('  •  ');
     return toTexture(drawCaseback(watch.brand, ring, watch.nickname || watch.year || ''));
-  }, [watch.brand, watch.model, watch.reference, watch.caliber, watch.nickname, watch.year, material]);
+  }, [watch.brand, watch.model, watch.reference, watch.caliber, watch.nickname, watch.year, watch.waterResistanceM, material]);
   const r = d.shape === 'round' ? d.R * 0.72 : Math.min(d.halfW, d.halfH) * 0.72;
   return (
     <mesh position={[0, 0, d.zBack - 0.03]} rotation={[0, Math.PI, 0]}>
@@ -863,7 +864,7 @@ export function WatchModel({ watch, state, d, showStrap }: { watch: Watch; state
       <CaseBody a={a} d={d} metal={metal} />
       <Bezel a={a} d={d} metal={metal} />
       <Lugs d={d} metal={metal} />
-      <Crown a={a} d={d} metal={metal} chrono={watch.chronograph} />
+      <Crown a={a} d={d} metal={metal} chrono={dialFeatures(watch).chronograph} />
       <Dial watch={watch} state={state} d={d} />
       <Indices watch={watch} d={d} hm={hm} />
       <Hands watch={watch} state={state} d={d} hm={hm} />

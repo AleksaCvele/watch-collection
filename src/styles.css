@@ -699,11 +699,15 @@ select {
 }
 .compare-date {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 0 12px;
   align-items: center;
   color: var(--muted);
   font-size: 13.5px;
   min-height: 20px;
+}
+.compare-date > span {
+  white-space: nowrap;
 }
 .compare-moon {
   display: inline-flex;
@@ -855,6 +859,125 @@ select {
 .wear.future {
   background: transparent;
   border: 1px dashed rgba(255, 255, 255, 0.07);
+}
+
+/* ---------- Trackers ---------- */
+
+.tracking {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+  margin-top: 34px;
+  align-items: start;
+}
+.tracking > .spec:only-child {
+  grid-column: 1 / -1;
+}
+.trackers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 10px;
+}
+.tracker {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--line);
+}
+.tracker-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--gold);
+  background: rgba(201, 169, 110, 0.1);
+}
+.tracker-name {
+  font-weight: 600;
+}
+.tracker-why {
+  margin-left: 4px;
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.tracker-status {
+  font-size: 13.5px;
+  color: var(--ok);
+}
+.tracker-needs .tracker-status {
+  color: var(--gold-2);
+}
+.tracker-info .tracker-status {
+  color: var(--info);
+}
+.tracker-soon .tracker-status {
+  color: var(--warn);
+}
+.tracker-action .tracker-status {
+  color: var(--bad);
+}
+.tracker-about {
+  font-size: 13px;
+  color: var(--muted);
+}
+.tracker-off .tracker-icon,
+.tracker-off .tracker-body {
+  opacity: 0.55;
+}
+.tracker-off .tracker-status,
+.tracker-waiting .tracker-status {
+  color: var(--muted);
+}
+.tracker-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+.tracker-settings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.tracker-settings input,
+.tracker-settings select {
+  padding: 5px 9px;
+  border-radius: 8px;
+  color: var(--text);
+}
+.tracker-settings input[type='number'] {
+  width: 76px;
+}
+.tracker-settings select {
+  max-width: 190px;
+}
+
+.check-guide {
+  margin-top: 8px;
+  font-size: 13.5px;
+}
+.check-guide summary {
+  cursor: pointer;
+  color: var(--gold);
+}
+.check-guide ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--muted);
+}
+.check-guide li + li {
+  margin-top: 5px;
 }
 
 /* ---------- Photos ---------- */
@@ -1212,6 +1335,67 @@ input[type='range'] {
   box-shadow: 0 0 0 3px rgba(201, 169, 110, 0.3);
 }
 
+.fn-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.fn-group {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: baseline;
+}
+.fn-group-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.fn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.fn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.fn-chip:hover:not(:disabled) {
+  color: var(--text);
+}
+.fn-chip.on {
+  color: var(--text);
+  border-color: rgba(201, 169, 110, 0.6);
+  background: rgba(201, 169, 110, 0.14);
+}
+.fn-chip:disabled {
+  cursor: default;
+}
+.fn-chip:focus-visible,
+.segmented button:focus-visible,
+.btn:focus-visible,
+.chip:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.fn-locked {
+  font-size: 12px;
+  color: var(--muted);
+}
+.service-tip {
+  margin: 0;
+}
+.service-tip .link {
+  font-size: inherit;
+}
+
 .custom-checks {
   display: flex;
   flex-direction: column;
@@ -1419,7 +1603,8 @@ input[type='range'] {
 .tl-month-end .tl-date {
   border-color: rgba(201, 169, 110, 0.6);
 }
-.tl-dst .tl-date {
+.tl-dst .tl-date,
+.tl-zone .tl-date {
   border-color: rgba(132, 161, 200, 0.6);
 }
 .tl-stop .tl-date {
@@ -1596,6 +1781,7 @@ input[type='range'] {
 
 @media (max-width: 1000px) {
   .detail-grid,
+  .tracking,
   .editor-grid,
   .checks-columns,
   .reference {
@@ -1673,6 +1859,7 @@ input[type='range'] {
     min-height: 220px;
   }
   .form-grid,
+  .fn-group,
   .ref-facts {
     grid-template-columns: 1fr;
   }

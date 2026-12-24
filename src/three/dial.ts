@@ -1,6 +1,7 @@
 import { inkFor, luminance, rgba, shade } from '../lib/color';
+import type { DialFeatures } from '../lib/functions';
 import { SYNODIC, WEEKDAYS_SHORT } from '../lib/time';
-import { CalendarType, DialFinish, HandStyle, IndexStyle, Movement } from '../types';
+import { DialFinish, HandStyle, IndexStyle, Movement } from '../types';
 
 // Shared between the 3D model (mm) and the canvas textures (px):
 // positions are fractions of the dial's reference radius, x right, y up.
@@ -24,17 +25,23 @@ export const SUBDIAL_POS: Record<Slot, [number, number]> = {
 };
 export const SUBDIAL_R = 0.21;
 
+export interface Subdial {
+  slot: Slot;
+  /** Running seconds, 30-minute counter or 12-hour counter. */
+  kind: 'seconds' | 'minutes' | 'hours';
+}
+
 export interface DialLayout {
   day?: Slot;
   date?: Slot;
   moon?: Slot;
-  subdials: Slot[];
+  subdials: Subdial[];
   hidden: Set<number>;
   brandY: number;
   footerY?: number;
 }
 
-export function dialLayout(w: { calendar: CalendarType; moonphase: boolean; chronograph: boolean }): DialLayout {
+export function dialLayout(w: DialFeatures): DialLayout {
   const taken = new Set<Slot>();
   const take = (prefs: Slot[]) => {
     for (const p of prefs) {
@@ -45,12 +52,20 @@ export function dialLayout(w: { calendar: CalendarType; moonphase: boolean; chro
     }
     return undefined;
   };
-  const subdials: Slot[] = [];
-  if (w.chronograph) subdials.push(take(['9'])!, take(['3'])!);
+  const subdials: Subdial[] = [];
+  const addSubdial = (kind: Subdial['kind'], prefs: Slot[]) => {
+    const slot = take(prefs);
+    if (slot) subdials.push({ slot, kind });
+  };
+  if (w.chronograph) {
+    addSubdial('seconds', ['9']);
+    addSubdial('minutes', ['3']);
+  }
   const day = w.calendar === 'day-date' ? take(['12']) : undefined;
   const moon = w.moonphase ? take(['6', '12']) : undefined;
   const date = w.calendar !== 'none' ? take(['3', '6', '4:30']) : undefined;
-  if (w.chronograph && !taken.has('6')) subdials.push(take(['6'])!);
+  if (w.chronograph) addSubdial('hours', ['6']);
+  else if (w.smallSeconds) addSubdial('seconds', ['6', '9']);
 
   const hidden = new Set<number>();
   for (const s of taken) if (s === '3' || s === '6' || s === '9') hidden.add(Number(s));
@@ -147,7 +162,7 @@ export function drawMoon(ctx: CanvasRenderingContext2D, x: number, y: number, r:
 // ---------------------------------------------------------------------------
 // The dial texture
 
-export interface DialSpec {
+export interface DialSpec extends DialFeatures {
   round: boolean;
   color: string;
   finish: DialFinish;
@@ -159,10 +174,6 @@ export interface DialSpec {
   brand: string;
   model: string;
   movement: Movement;
-  calendar: CalendarType;
-  moonphase: boolean;
-  chronograph: boolean;
-  gmt: boolean;
   date?: number;
   weekday?: number;
   moonAge?: number;
@@ -360,7 +371,7 @@ export function drawDial(ctx: CanvasRenderingContext2D, W: number, H: number, sp
   }
   if (layout.footerY !== undefined) {
     const footer =
-      spec.movement === 'automatic' ? 'AUTOMATIC' : spec.movement === 'manual' ? 'HAND WOUND' : spec.movement === 'solar' ? 'SOLAR' : spec.gmt ? 'GMT' : '';
+      spec.movement === 'automatic' ? 'AUTOMATIC' : spec.movement === 'manual' ? 'HAND WOUND' : spec.movement === 'solar' ? 'SOLAR' : spec.movement === 'kinetic' ? 'KINETIC' : spec.gmt ? 'GMT' : '';
     if (footer) {
       ctx.font = `500 ${r * 0.038}px ${SANS}`;
       if ('letterSpacing' in ls) ls.letterSpacing = `${r * 0.012}px`;
@@ -370,8 +381,8 @@ export function drawDial(ctx: CanvasRenderingContext2D, W: number, H: number, sp
   }
   if ('letterSpacing' in ls) ls.letterSpacing = '0px';
 
-  // Chronograph subdials
-  for (const slot of layout.subdials) {
+  // Subdials
+  for (const { slot, kind } of layout.subdials) {
     const [sx, sy] = at(...SUBDIAL_POS[slot]);
     const sr = r * SUBDIAL_R;
     ctx.fillStyle = shade(spec.color, dark ? 0.1 : -0.08);
@@ -386,17 +397,17 @@ export function drawDial(ctx: CanvasRenderingContext2D, W: number, H: number, sp
       ctx.stroke();
     }
     ctx.strokeStyle = rgba(ink, 0.9);
-    const n = slot === '6' ? 12 : slot === '3' ? 30 : 60;
+    const n = kind === 'hours' ? 12 : kind === 'minutes' ? 30 : 60;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const major = slot === '9' ? i % 5 === 0 : slot === '3' ? i % 5 === 0 : true;
+      const major = kind === 'hours' || i % 5 === 0;
       ctx.lineWidth = major ? r * 0.008 : r * 0.004;
       ctx.beginPath();
       ctx.moveTo(sx + Math.sin(a) * sr * 0.97, sy - Math.cos(a) * sr * 0.97);
       ctx.lineTo(sx + Math.sin(a) * sr * (major ? 0.8 : 0.88), sy - Math.cos(a) * sr * (major ? 0.8 : 0.88));
       ctx.stroke();
     }
-    const labels = slot === '9' ? ['60', '20', '40'] : slot === '3' ? ['30', '10', '20'] : ['12', '4', '8'];
+    const labels = kind === 'seconds' ? ['60', '20', '40'] : kind === 'minutes' ? ['30', '10', '20'] : ['12', '4', '8'];
     ctx.fillStyle = ink;
     ctx.font = `600 ${r * 0.045}px ${SANS}`;
     labels.forEach((t, i) => {
@@ -462,7 +473,13 @@ export function drawDial(ctx: CanvasRenderingContext2D, W: number, H: number, sp
   }
   if (layout.date && spec.date !== undefined) {
     const [x, y] = at(...SLOT_POS[layout.date]);
-    windowBox(x, y, r * 0.17, r * 0.14, String(spec.date), r * 0.1);
+    if (spec.bigDate) {
+      // two discs side by side, always two digits
+      const digits = String(spec.date).padStart(2, '0');
+      const w = r * 0.13;
+      windowBox(x - w / 2, y, w, r * 0.19, digits[0], r * 0.15);
+      windowBox(x + w / 2, y, w, r * 0.19, digits[1], r * 0.15);
+    } else windowBox(x, y, r * 0.17, r * 0.14, String(spec.date), r * 0.1);
   }
 
   // Hands (flat mode only)
@@ -510,7 +527,8 @@ export function drawDial(ctx: CanvasRenderingContext2D, W: number, H: number, sp
     ctx.translate(cx, cy);
     ctx.rotate((sec / 60) * Math.PI * 2);
     ctx.fillStyle = spec.accent;
-    ctx.fillRect(-r * 0.008, -r * HANDS.second.L, r * 0.016, r * (HANDS.second.L + HANDS.second.tail));
+    if (spec.centralSeconds) ctx.fillRect(-r * 0.008, -r * HANDS.second.L, r * 0.016, r * (HANDS.second.L + HANDS.second.tail));
+    else ctx.fillStyle = spec.metal;
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.035, 0, Math.PI * 2);
     ctx.fill();

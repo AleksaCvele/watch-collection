@@ -1,5 +1,6 @@
 import { shade } from '../lib/color';
-import { WatchState } from '../lib/checks';
+import { dialFeatures } from '../lib/functions';
+import { WatchState } from '../lib/simulate';
 import { Watch } from '../types';
 import { drawDial } from './dial';
 import { METALS, handMetal } from './materials';
@@ -10,15 +11,13 @@ const cache = new Map<string, string>();
 /** A flat, front-on picture of the watch head, for cards and lists. */
 export function dialThumbnail(w: Watch, state: WatchState, size = 360): string {
   const a = w.appearance;
+  const features = dialFeatures(w);
   const key = JSON.stringify([
     a,
     w.brand,
     w.model,
     w.movement,
-    w.calendar,
-    w.moonphase,
-    w.chronograph,
-    w.gmt,
+    features,
     state.displayedDate,
     state.displayedWeekday,
     Math.round(state.displayedMoonAge ?? 0),
@@ -92,10 +91,7 @@ export function dialThumbnail(w: Watch, state: WatchState, size = 360): string {
     brand: w.brand,
     model: w.model,
     movement: w.movement,
-    calendar: w.calendar,
-    moonphase: w.moonphase,
-    chronograph: w.chronograph,
-    gmt: w.gmt,
+    ...features,
     date: state.displayedDate,
     weekday: state.displayedWeekday,
     moonAge: state.displayedMoonAge,

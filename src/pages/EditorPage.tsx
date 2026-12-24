@@ -1,15 +1,18 @@
 import { ReactNode, useMemo, useState } from 'react';
+import { FunctionPicker } from '../components/FunctionPicker';
 import { Icon, Segmented, Swatches } from '../components/common';
 import { PhotoGallery } from '../components/PhotoGallery';
-import { simulate } from '../lib/checks';
+import { TrackerList } from '../components/TrackerList';
+import { calendarOf, hasFunction, toggleFunction } from '../lib/functions';
 import { navigate, toast, useNow } from '../lib/hooks';
 import { fromLocalInput, isoDay, toLocalInput } from '../lib/time';
+import { simulate } from '../lib/simulate';
+import { suggestedService } from '../lib/trackers';
 import { saveWatch } from '../store';
 import { WatchViewer } from '../three/WatchViewer';
 import {
   Appearance,
   BEZELS,
-  CALENDARS,
   CASE_MATERIALS,
   CASE_SHAPES,
   CustomCheck,
@@ -32,7 +35,6 @@ const LUMES = ['#e6f0cf', '#f1efe6', '#bfe6ff', '#f3d9a4'];
 const STRAP_COLORS = ['#15130f', '#3a2618', '#4a2a17', '#7a4a26', '#17181b', '#1f2f4f', '#5b5f45', '#6b1d24', '#c9c3b6'];
 
 const SUGGESTED_CHECKS: Omit<CustomCheck, 'id'>[] = [
-  { label: 'Pressure test', intervalDays: 365 },
   { label: 'Clean the bracelet', intervalDays: 30 },
   { label: 'Check for magnetism', intervalDays: 180 },
   { label: 'Swap the strap', intervalDays: 90 },
@@ -96,17 +98,6 @@ function Day({ label, hint, value, onChange }: { label: string; hint?: string; v
   );
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className={`toggle ${checked ? 'on' : ''}`}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span className="toggle-track">
-        <span className="toggle-knob" />
-      </span>
-      {label}
-    </label>
-  );
-}
 
 export function EditorPage({ id, watches }: { id?: string; watches: Watch[] }) {
   const existing = id ? watches.find((w) => w.id === id) : undefined;
@@ -131,6 +122,7 @@ export function EditorPage({ id, watches }: { id?: string; watches: Watch[] }) {
   const a = draft.appearance;
   const mech = isMechanical(draft.movement);
   const roundCase = a.caseShape === 'round';
+  const service = suggestedService(draft);
 
   const save = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -175,7 +167,7 @@ export function EditorPage({ id, watches }: { id?: string; watches: Watch[] }) {
             </Field>
           </Section>
 
-          <Section title="Movement & complications" hint="This decides what the app keeps an eye on.">
+          <Section title="Movement & functions" hint="Tick what the watch can do. This decides what the app keeps an eye on.">
             <Group label="Movement" wide>
               <Segmented label="Movement" value={draft.movement} options={MOVEMENTS} onChange={(movement) => set({ movement })} />
             </Group>
@@ -187,27 +179,25 @@ export function EditorPage({ id, watches }: { id?: string; watches: Watch[] }) {
             <Field label="Accuracy (s/day)" hint="+ if it runs fast, − if slow. 0 if you don’t know.">
               <input type="number" step={0.5} value={draft.rateSecPerDay} onChange={(e) => set({ rateSecPerDay: Number(e.target.value) || 0 })} />
             </Field>
-            {draft.movement !== 'smart' && (
-              <Group label="Time sync" wide>
-                <Toggle label="Sets itself (radio, GPS or phone controlled)" checked={draft.autoSync} onChange={(autoSync) => set({ autoSync })} />
-              </Group>
-            )}
-            <Field label="Calendar" hint={CALENDARS.find((c) => c.value === draft.calendar)?.hint} wide>
-              <select value={draft.calendar} onChange={(e) => set({ calendar: e.target.value as Watch['calendar'] })}>
-                {CALENDARS.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+            <Field label="Water resistance (m)" hint="From 100 m up you get a yearly pressure-test reminder.">
+              <input
+                type="number"
+                min={0}
+                max={12000}
+                step={10}
+                value={draft.waterResistanceM ?? ''}
+                onChange={(e) => set({ waterResistanceM: Number(e.target.value) || undefined })}
+              />
             </Field>
-            <Group label="Complications" wide>
-              <div className="toggles">
-                <Toggle label="Moonphase" checked={draft.moonphase} onChange={(moonphase) => set({ moonphase })} />
-                <Toggle label="GMT hand" checked={draft.gmt} onChange={(gmt) => set({ gmt })} />
-                <Toggle label="Chronograph" checked={draft.chronograph} onChange={(chronograph) => set({ chronograph })} />
-              </div>
+            <Group label="Functions" wide>
+              <FunctionPicker watch={draft} onToggle={(id) => setDraft((d) => ({ ...d, functions: toggleFunction(d.functions, id) }))} />
             </Group>
+          </Section>
+
+          <Section title="Trackers" hint="Set up from the movement and functions above. Switch off any you don’t want.">
+            <div className="wide">
+              <TrackerList watch={draft} state={state} now={now} onChange={setDraft} />
+            </div>
           </Section>
 
           <Section title="How it looks" hint="Shapes the 3D model. Watch the preview change as you go.">
@@ -270,9 +260,14 @@ export function EditorPage({ id, watches }: { id?: string; watches: Watch[] }) {
             hint="When you last did each of these. The quick buttons on the watch page fill them in for you, so you rarely need to touch this."
           >
             <Moment label="Time last set" value={draft.timeSetAt} onChange={(timeSetAt) => set({ timeSetAt })} />
-            {draft.calendar !== 'none' && <Moment label="Date last set" value={draft.dateSetAt} onChange={(dateSetAt) => set({ dateSetAt })} />}
+            {calendarOf(draft) !== 'none' && <Moment label="Date last set" value={draft.dateSetAt} onChange={(dateSetAt) => set({ dateSetAt })} />}
             {mech && <Moment label="Last worn or wound" hint="A full wind is assumed." value={draft.woundAt} onChange={(woundAt) => set({ woundAt })} />}
-            {draft.moonphase && <Moment label="Moonphase last set" value={draft.moonSetAt} onChange={(moonSetAt) => set({ moonSetAt })} />}
+            {hasFunction(draft, 'moonphase', 'precision-moonphase') && (
+              <Moment label="Moonphase last set" value={draft.moonSetAt} onChange={(moonSetAt) => set({ moonSetAt })} />
+            )}
+            {draft.awayZone && hasFunction(draft, 'gmt', 'world-time') && (
+              <Moment label="Second time zone last set" value={draft.awaySetAt} onChange={(awaySetAt) => set({ awaySetAt })} />
+            )}
           </Section>
 
           <Section title="Care">
@@ -280,6 +275,14 @@ export function EditorPage({ id, watches }: { id?: string; watches: Watch[] }) {
             <Field label="Service every (years)">
               <input type="number" min={0} max={20} step={0.5} value={draft.serviceIntervalYears} onChange={(e) => set({ serviceIntervalYears: Number(e.target.value) || 0 })} />
             </Field>
+            {service && draft.serviceIntervalYears > service.years && (
+              <p className="field-hint wide service-tip">
+                A {service.because} has more to look after, so about every {service.years} years is common. Your maker’s advice comes first.{' '}
+                <button type="button" className="link" onClick={() => set({ serviceIntervalYears: service.years })}>
+                  Use {service.years} years
+                </button>
+              </p>
+            )}
             {draft.movement === 'quartz' && (
               <>
                 <Day label="Battery fitted" value={draft.batteryAt} onChange={(batteryAt) => set({ batteryAt })} />
@@ -288,7 +291,7 @@ export function EditorPage({ id, watches }: { id?: string; watches: Watch[] }) {
                 </Field>
               </>
             )}
-            <Group label="Your own reminders" hint="Anything that repeats: pressure tests, cleaning, strap swaps…" wide>
+            <Group label="Your own reminders" hint="Anything else that repeats: cleaning, strap swaps…" wide>
               <div className="custom-checks">
                 {draft.customChecks.map((c) => (
                   <div key={c.id} className="custom-check">

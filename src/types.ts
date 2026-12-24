@@ -1,4 +1,7 @@
-export type Movement = 'automatic' | 'manual' | 'quartz' | 'solar' | 'smart';
+import type { FunctionId } from './lib/functions';
+
+export type Movement = 'automatic' | 'manual' | 'quartz' | 'solar' | 'kinetic' | 'smart';
+/** How the date behaves; worked out from the watch's functions. */
 export type CalendarType = 'none' | 'date' | 'day-date' | 'annual' | 'perpetual';
 export type CaseShape = 'round' | 'cushion' | 'square';
 export type CaseMaterial = 'steel' | 'yellow-gold' | 'rose-gold' | 'titanium' | 'black-dlc' | 'bronze';
@@ -33,8 +36,18 @@ export interface CustomCheck {
   lastDone?: string; // YYYY-MM-DD
 }
 
+/** One accuracy reading: how far the watch was from true time, leaving out daylight saving. */
+export interface RateReading {
+  at: string; // ISO timestamp
+  offsetMs: number; // + fast, - slow
+}
+
+/** Shape of a stored watch. Raise it when a change needs a step in lib/migrate.ts. */
+export const SCHEMA_VERSION = 2;
+
 export interface Watch {
   id: string;
+  schema: number;
   brand: string;
   model: string;
   reference: string;
@@ -46,12 +59,11 @@ export interface Watch {
   powerReserveHours: number;
   /** Measured accuracy in seconds per day (+ fast, - slow). 0 = unknown. */
   rateSecPerDay: number;
-  /** Radio, GPS or Bluetooth controlled: sets itself. */
-  autoSync: boolean;
-  calendar: CalendarType;
-  moonphase: boolean;
-  gmt: boolean;
-  chronograph: boolean;
+  /** What the watch does. Use functionsOf() to include what the movement and bezel imply. */
+  functions: FunctionId[];
+  waterResistanceM?: number;
+  /** IANA zone the GMT hand or world-time ring is set to. */
+  awayZone?: string;
 
   appearance: Appearance;
 
@@ -60,12 +72,22 @@ export interface Watch {
   dateSetAt?: string;
   moonSetAt?: string;
   woundAt?: string;
+  awaySetAt?: string;
+  /** Accuracy readings, oldest first. Only those since the time was last set count. */
+  readings: RateReading[];
   servicedAt?: string; // YYYY-MM-DD
   serviceIntervalYears: number;
   batteryAt?: string; // YYYY-MM-DD
   batteryLifeYears: number;
   wearLog: string[]; // YYYY-MM-DD
   customChecks: CustomCheck[];
+
+  // Trackers follow from the functions; only what differs from the default is stored.
+  trackersOff: string[];
+  /** When a repeating tracker was last done (ISO), by tracker id. */
+  trackerLog: Record<string, string>;
+  /** Repeating trackers whose interval was changed, in days, by tracker id. */
+  trackerDays: Record<string, number>;
 
   photoIds: string[];
   coverPhotoId?: string;
@@ -82,15 +104,8 @@ export const MOVEMENTS: { value: Movement; label: string }[] = [
   { value: 'manual', label: 'Manual wind' },
   { value: 'quartz', label: 'Quartz (battery)' },
   { value: 'solar', label: 'Solar quartz' },
+  { value: 'kinetic', label: 'Kinetic' },
   { value: 'smart', label: 'Smartwatch' },
-];
-
-export const CALENDARS: { value: CalendarType; label: string; hint: string }[] = [
-  { value: 'none', label: 'No date', hint: 'Time only' },
-  { value: 'date', label: 'Date', hint: 'Needs a nudge after 30-day months and February' },
-  { value: 'day-date', label: 'Day & date', hint: 'Like a date watch, plus a day wheel' },
-  { value: 'annual', label: 'Annual calendar', hint: 'Needs one correction a year, on 1 March' },
-  { value: 'perpetual', label: 'Perpetual calendar', hint: 'Knows every month and leap year' },
 ];
 
 export const CASE_MATERIALS: { value: CaseMaterial; label: string }[] = [
@@ -143,7 +158,6 @@ export const STRAPS: { value: StrapType; label: string }[] = [
 ];
 
 export const isMechanical = (m: Movement) => m === 'automatic' || m === 'manual';
-export const isAutoSync = (w: Pick<Watch, 'autoSync' | 'movement'>) => w.autoSync || w.movement === 'smart';
 export const hasRoundBezel = (a: Appearance) => a.caseShape === 'round';
 
 export function newId(): string {
@@ -174,6 +188,7 @@ export function createWatch(partial: Partial<Watch> = {}): Watch {
   const now = new Date().toISOString();
   const base: Watch = {
     id: newId(),
+    schema: SCHEMA_VERSION,
     brand: '',
     model: '',
     reference: '',
@@ -183,11 +198,7 @@ export function createWatch(partial: Partial<Watch> = {}): Watch {
     movement: 'automatic',
     powerReserveHours: 42,
     rateSecPerDay: 0,
-    autoSync: false,
-    calendar: 'date',
-    moonphase: false,
-    gmt: false,
-    chronograph: false,
+    functions: ['seconds', 'date'],
     appearance: defaultAppearance(),
     timeSetAt: now,
     dateSetAt: now,
@@ -197,6 +208,10 @@ export function createWatch(partial: Partial<Watch> = {}): Watch {
     batteryLifeYears: 3,
     wearLog: [],
     customChecks: [],
+    readings: [],
+    trackersOff: [],
+    trackerLog: {},
+    trackerDays: {},
     photoIds: [],
     purchasePrice: '',
     notes: '',
@@ -209,13 +224,12 @@ export function createWatch(partial: Partial<Watch> = {}): Watch {
     appearance: { ...base.appearance, ...(partial.appearance ?? {}) },
     wearLog: partial.wearLog ?? [],
     customChecks: partial.customChecks ?? [],
+    readings: partial.readings ?? [],
+    trackersOff: partial.trackersOff ?? [],
+    trackerLog: partial.trackerLog ?? {},
+    trackerDays: partial.trackerDays ?? {},
     photoIds: partial.photoIds ?? [],
   };
-}
-
-/** Fill in anything missing from older or imported records. */
-export function normalizeWatch(raw: Partial<Watch>): Watch {
-  return createWatch({ ...raw, id: raw.id ?? newId() });
 }
 
 export function displayName(w: Pick<Watch, 'brand' | 'model'>): string {
