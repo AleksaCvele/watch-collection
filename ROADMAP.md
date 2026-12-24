@@ -1,6 +1,6 @@
 # Roadmap
 
-_Last updated: 13 December 2026_
+_Last updated: 23 December 2026_
 
 Where the app is going next: **real 3D models you can import**, **a watch catalog you can search and pull watches in from**, and **trackers set up automatically from each watch's functions**.
 
@@ -8,17 +8,19 @@ Sizes are relative: **S** is a small change, **M** a solid feature, **L** a mult
 
 ---
 
-## Where we are (v0.1, live)
+## Where we are
 
 Live at <https://aleksacvele.github.io/watch-collection/>.
 
 - Collection with photos, dial thumbnails and status pills
 - A procedural 3D model built from about 15 look settings (case, bezel, dial, hands, strap). The hands show what the watch is actually showing.
 - Checks: stopped or low power reserve, month-end date, daylight saving, drift, moonphase, battery, service, custom reminders, unworn
+- Trackers that follow from each watch's functions, each with its own switch (Phase 1)
+- Accuracy measured from two taps, a day or more apart (Phase 1)
 - Reference clock, a 60-day timeline, `.ics` calendar export, JSON backup and import
 - Installable phone app (PWA) that works offline. Data stays on each device.
 
-**Gaps this roadmap closes:** every watch has to be typed in by hand. The 3D model is only an approximation. Trackers come from a fixed set of checkboxes rather than from what the watch actually does.
+**Gaps this roadmap closes:** every watch has to be typed in by hand, and the 3D model is only an approximation.
 
 ---
 
@@ -31,31 +33,24 @@ Live at <https://aleksacvele.github.io/watch-collection/>.
 
 ---
 
-## Phase 1: Functions → trackers (foundation) · M
+## Phase 1: Functions → trackers (foundation) · Done
 
 The catalog depends on this: once a watch's functions are known, its trackers set themselves up.
 
-- [ ] **Function vocabulary.** One list with labels and icons. It covers:
-  - Display: `hours`, `minutes`, `seconds`, `small-seconds`
-  - Calendar: `date`, `big-date`, `day-date`, `annual-calendar`, `perpetual-calendar`
-  - Astronomy and travel: `moonphase`, `precision-moonphase`, `gmt`, `world-time`
-  - Timing: `chronograph`, `flyback`, `tachymeter`
-  - Power: `power-reserve-indicator`, `solar`, `kinetic`, `radio-controlled`, `smart`
-  - Other: `alarm`, `dive-bezel`, `tourbillon`, `minute-repeater`
-- [ ] **Tracker rules.** Move today's hard-coded checks into small rules. Each rule declares which functions it applies to, how it computes its state, and which button resolves it. Existing rules move over unchanged. New ones:
-  - `gmt` / `world-time`: daylight-saving changes in the **second** time zone (needs a "home" and an "away" zone)
+- [x] **Function vocabulary** (`src/lib/functions.ts`): 25 functions with labels, icons and groups. Hours and minutes are always there. Solar, kinetic and smart follow from the movement type, and the dive and tachymeter bezels bring in their functions too, so nothing has to be entered twice.
+- [x] **Tracker rules** (`src/lib/trackers.ts`): each rule declares which functions bring it in, what it checks, when it's next due, and which button resolves it. The earlier checks moved over unchanged. New ones:
+  - `gmt` / `world-time`: clock changes in the **second** time zone, once you pick the place
   - `precision-moonphase`: about 1 day of drift per 122 years instead of per 2.7 years
-  - `perpetual-calendar`: no month-end checks. Once stopped, it shows a "full reset needed" guide.
-  - `solar`: "hasn't seen light in N days" (charge level)
-  - `radio-controlled`: "missed sync, check reception"
-  - `smart`: charging reminder
-  - `dive-bezel` / water resistance: yearly pressure test, suggested automatically
-  - `chronograph`, `tourbillon`, `minute-repeater`: suggested service intervals
-- [ ] **"Trackers for this watch" panel.** It lists what's being tracked and why, with a switch to turn any tracker off.
-- [ ] **Data migration.** Add `functions[]` to every watch and fill it from today's fields (calendar type, moonphase, GMT, chronograph, movement). Add a schema version number so future changes can migrate safely.
-- [ ] **Quick win: measure accuracy.** You tap when the watch's seconds hand passes 12. Do it again a day or more later and the app works out the s/day rate itself, so you don't have to guess it.
+  - `perpetual-calendar`: no month-end checks, and step-by-step reset instructions once it has stopped
+  - `solar`, `kinetic`, `smart`: a reminder after a while without light, movement or charging
+  - `radio-controlled`: asks you to confirm it followed a clock change, and again every 90 days
+  - `dive-bezel`, or 100 m of water resistance and up: a yearly pressure test
+  - `chronograph`, `flyback`, `tourbillon`, `minute-repeater`: suggests a shorter service interval in the editor
+- [x] **"Trackers for this watch" panel** on the watch page and in the editor: what's tracked, why, how it stands, and a switch for each.
+- [x] **Data migration** (`src/lib/migrate.ts`): older watches and backups get their `functions[]` from the old fields. Records and backups carry a schema version.
+- [x] **Measure accuracy:** tap as the seconds hand passes 12, and again a day or more later. The latest reading also corrects the drift estimate.
 
-**Done when** adding a function in the editor creates its trackers automatically, and every existing check still behaves the same.
+**Left for later:** the 3D model doesn't draw the world-time ring, power reserve display, alarm, tourbillon or minute repeater yet. The editor says so when you pick one.
 
 ---
 
