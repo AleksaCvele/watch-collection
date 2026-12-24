@@ -1,7 +1,9 @@
 import { ReactNode, useMemo, useState } from 'react';
+import { AccuracyCard } from '../components/AccuracyCard';
 import { CheckRow, Icon, MoonIcon, PowerBar, applyCheck } from '../components/common';
 import { PhotoGallery } from '../components/PhotoGallery';
 import { TrackerList } from '../components/TrackerList';
+import { canMeasure } from '../lib/accuracy';
 import { actions } from '../lib/actions';
 import { checksFor } from '../lib/checks';
 import { functionDef, functionsOf } from '../lib/functions';
@@ -166,6 +168,7 @@ export function WatchPage({ id, watches, now }: { id: string; watches: Watch[]; 
           <h3>Trackers for this watch</h3>
           <TrackerList watch={w} state={state} now={now} onChange={saveWatch} />
         </div>
+        {canMeasure(w) && <AccuracyCard watch={w} running={state.running} />}
       </section>
 
       <Specs w={w} now={now} />

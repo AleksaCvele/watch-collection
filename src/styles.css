@@ -861,7 +861,7 @@ select {
   border: 1px dashed rgba(255, 255, 255, 0.07);
 }
 
-/* ---------- Trackers ---------- */
+/* ---------- Trackers & accuracy ---------- */
 
 .tracking {
   display: grid;
@@ -961,6 +961,74 @@ select {
 }
 .tracker-settings select {
   max-width: 190px;
+}
+
+.accuracy-rate {
+  margin: 0 0 14px;
+  font-size: 34px;
+  font-weight: 300;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.accuracy-rate span {
+  font-size: 16px;
+  color: var(--muted);
+}
+.accuracy-rate small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.accuracy p.small {
+  margin: 0 0 14px;
+}
+.accuracy-tap {
+  width: 100%;
+  padding: 14px;
+  touch-action: manipulation;
+}
+.accuracy-confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid var(--line);
+}
+.accuracy-minute {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.accuracy-minute strong {
+  font-weight: 400;
+}
+.accuracy-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.readings {
+  list-style: none;
+  margin: 14px 0 10px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.readings li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
 }
 
 .check-guide {
