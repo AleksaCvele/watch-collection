@@ -41,29 +41,64 @@ export function tzOffset(d: Date): number {
   return -d.getTimezoneOffset();
 }
 
+const zoneFormats = new Map<string, Intl.DateTimeFormat | null>();
+
+/** UTC offset of an IANA time zone in minutes, or undefined if the zone is unknown. */
+export function zoneOffset(zone: string, d: Date): number | undefined {
+  let fmt = zoneFormats.get(zone);
+  if (fmt === undefined) {
+    try {
+      fmt = new Intl.DateTimeFormat('en-US', {
+        timeZone: zone,
+        hourCycle: 'h23',
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: 'numeric',
+        second: 'numeric',
+      });
+    } catch {
+      fmt = null;
+    }
+    zoneFormats.set(zone, fmt);
+  }
+  if (!fmt) return undefined;
+  const p: Record<string, number> = {};
+  for (const { type, value } of fmt.formatToParts(d)) p[type] = Number(value);
+  const wall = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  return Math.round((wall - d.getTime()) / MIN);
+}
+
+/** "America/New_York" -> "New York" */
+export function zoneCity(zone: string): string {
+  return zone.split('/').pop()!.replace(/_/g, ' ');
+}
+
 /**
- * Find the next (dir = 1) or previous (dir = -1) change of the local UTC
- * offset, i.e. a daylight-saving switch.
+ * Find the next (dir = 1) or previous (dir = -1) change of the UTC offset, i.e.
+ * a daylight-saving switch: in the local time zone, or in the one `offsetAt` reads.
  */
 export function findOffsetChange(
   from: Date,
   dir: 1 | -1,
   maxDays = 400,
+  offsetAt: (d: Date) => number = tzOffset,
 ): { at: Date; deltaMinutes: number } | null {
-  const base = tzOffset(from);
+  const base = offsetAt(from);
   let prev = from.getTime();
   for (let i = 1; i <= maxDays; i++) {
     const t = from.getTime() + dir * i * DAY;
-    if (tzOffset(new Date(t)) !== base) {
+    if (offsetAt(new Date(t)) !== base) {
       let lo = Math.min(prev, t);
       let hi = Math.max(prev, t);
-      const hiOffset = tzOffset(new Date(hi));
+      const hiOffset = offsetAt(new Date(hi));
       while (hi - lo > MIN) {
         const mid = Math.floor((lo + hi) / 2);
-        if (tzOffset(new Date(mid)) === hiOffset) hi = mid;
+        if (offsetAt(new Date(mid)) === hiOffset) hi = mid;
         else lo = mid;
       }
-      return { at: new Date(hi), deltaMinutes: hiOffset - tzOffset(new Date(lo)) };
+      return { at: new Date(hi), deltaMinutes: hiOffset - offsetAt(new Date(lo)) };
     }
     prev = t;
   }
